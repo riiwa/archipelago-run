@@ -47,23 +47,27 @@ export function stageShot(n, missions) {
     f.onGround = true;
     return { flight: f, missionState: ms, rings, mode: 'title', missions, selected: 0 };
   } else if (n === 3) {
-    // Low over the river valley, two rings ahead, sun low.
-    for (let i = 0; i < 6; i++) {
-      rings[i].passed = true;
-      ms.ringsPassed += 1;
-      ms.score += 50;
-    }
-    const next = rings[6];
-    f.x = next.x;
-    f.z = next.z - 380;
-    f.alt = next.y;
-    f.speed = 132;
-    f.throttle = 0.6;
-    f.heading = 0;
-    f.bank = -0.2;
-    f.fuel = 58;
-    ms.message = 'Ring 6 of 10 — +50';
-    ms.messageUntil = 999;
+    // Storm Rescue: dark sky, rain, turbulence, the amber beacon ring
+    // ahead and the strip beyond it. Park 380 m behind the first guide
+    // ring so it fills the frame.
+    const storm = missionById('storm');
+    const stormRings = buildRings(storm);
+    const sf = newFlight(storm);
+    const sms = newMissionState(storm, stormRings);
+    sf.time = 8;
+    sf.turbulence = 0.55;
+    const next = stormRings[0];
+    sf.x = next.x;
+    sf.z = next.z - 380;
+    sf.alt = next.y;
+    sf.speed = 118;
+    sf.throttle = 0.65;
+    sf.heading = 0;
+    sf.bank = 0.15;
+    sf.fuel = 52;
+    sms.message = 'BEACON DOWN — FOLLOW THE RINGS';
+    sms.messageUntil = 999;
+    return { flight: sf, missionState: sms, rings: stormRings, mode: 'flying', missions, selected: 2 };
   } else if (n === 4) {
     // Final approach to Palm Strip: 200 m out, low and slow, HUD lit.
     const hop = missionById('hop');

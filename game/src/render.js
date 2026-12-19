@@ -43,7 +43,7 @@ function wrapAngle(a) {
 }
 
 // --- sky ---------------------------------------------------------------
-function drawSky(ctx, f, storm) {
+function drawSky(ctx, storm) {
   const g = ctx.createLinearGradient(0, 0, 0, VIEW.horizonY + 40);
   if (storm) {
     g.addColorStop(0, '#232a38');
@@ -114,8 +114,10 @@ function drawTerrain(ctx, f) {
     const zNear = camZ + i * VIEW.segLen;
     const zFar = zNear + VIEW.segLen;
     const segIndex = Math.floor(zNear / VIEW.segLen);
-    const d0 = Math.max(2, fwdOf(0, zNear));
-    const d1 = Math.max(2, fwdOf(0, zFar));
+    // Forward distance along the camera axis itself, so the strips stay
+    // true when the pilot turns: t where camZ + cosH * t = z.
+    const d0 = Math.max(2, (zNear - camZ) / Math.max(0.2, cosH));
+    const d1 = Math.max(2, (zFar - camZ) / Math.max(0.2, cosH));
     const y0 = Math.min(H, groundY(d0, camY));
     const y1 = Math.min(H, groundY(d1, camY));
     if (y1 >= H && y0 >= H) continue;
@@ -123,11 +125,12 @@ function drawTerrain(ctx, f) {
     const zMid = (zNear + zFar) / 2;
 
     // Field columns across a wide span, world-fixed so they scroll past.
-    const firstCol = Math.floor((camX - 900) / 90);
+    const FIELD_W = 90;
+    const firstCol = Math.floor((camX - 900) / FIELD_W);
     for (let c = 0; c < 20; c++) {
       const col = firstCol + c;
-      const wx0 = col * 90;
-      const wx1 = wx0 + 90;
+      const wx0 = col * FIELD_W;
+      const wx1 = wx0 + FIELD_W;
       const a = latOf(wx0, zMid);
       const b = latOf(wx1, zMid);
       const pA0 = project(a, d0, 0, camY);
@@ -160,14 +163,12 @@ function drawTerrain(ctx, f) {
     // Runway asphalt where a strip crosses this segment.
     for (const r of RUNWAYS) {
       const half = 13;
-      const along0 = fwdOf(r.x, zNear) - 0;
-      const along1 = fwdOf(r.x, zFar);
-      void along0;
-      void along1;
-      // Project the runway's two edges at this segment's near/far z.
+      // Project the runway's two edges at this segment's near/far z. The
+      // edge offset is the perpendicular to the runway's direction:
+      // (cos h, -sin h).
       const edge = (side, z) => {
         const wx = r.x + side * half * Math.cos(r.heading);
-        const wz = z + side * half * Math.sin(r.heading);
+        const wz = z - side * half * Math.sin(r.heading);
         return { lat: latOf(wx, wz), fwd: fwdOf(wx, wz) };
       };
       const e0L = edge(-1, zNear);
@@ -232,8 +233,6 @@ function drawRings(ctx, f, rings) {
 // Chase view from behind and above: wings, fuselage, tail fin, nav lights.
 function drawPlane(ctx, f) {
   const planeY = VIEW.horizonY + (VIEW.camUp * VIEW.focal) / VIEW.camBack;
-  const x = CX;
-  const y = planeY;
   const bank = f.bank;
   // Shadow on the ground below, fading with altitude.
   if (f.alt < 260) {
@@ -251,7 +250,7 @@ function drawPlane(ctx, f) {
     }
   }
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(CX, planeY);
   ctx.rotate(bank * 0.9);
 
   // Wings.
@@ -376,7 +375,7 @@ function drawHUD(ctx, f, ms, timeLeftSec) {
   ctx.font = 'bold 20px monospace';
   ctx.fillText('SCORE ' + ms.score, W - 254, 106);
 
-  // Objective, top centre.
+  // Objective, top centre, with a bearing to the next strip on the hop.
   ctx.font = 'bold 15px monospace';
   ctx.fillStyle = '#f2f7fa';
   ctx.textAlign = 'center';
@@ -385,6 +384,20 @@ function drawHUD(ctx, f, ms, timeLeftSec) {
   ctx.font = '13px monospace';
   const t = Math.max(0, Math.ceil(timeLeftSec));
   ctx.fillText(`T-${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, CX, 56);
+  if (ms.mission.id === 'hop' && !ms.complete) {
+    const target = RUNWAYS[ms.nextLanding];
+    if (target) {
+      const dx = target.x - f.x;
+      const dz = target.z - f.z;
+      const distKm = (Math.hypot(dx, dz) / 1000).toFixed(1);
+      let rel = ((Math.atan2(dx, dz) - f.heading) * 180) / Math.PI;
+      if (rel > 180) rel -= 360;
+      if (rel < -180) rel += 360;
+      const arrow = rel > 12 ? '>>' : rel < -12 ? '<<' : '^';
+      ctx.fillStyle = cyan;
+      ctx.fillText(`${target.name} ${distKm} km ${arrow} ${Math.abs(Math.round(rel))}°`, CX, 76);
+    }
+  }
   ctx.textAlign = 'left';
 
   // Stall + fuel warnings.
@@ -494,11 +507,12 @@ export function render(ctx, s) {
   const { flight: f, missionState: ms, clouds, rings, mode, missions, selected } = s;
   const storm = ms.mission.storm > 0;
   ctx.clearRect(0, 0, W, H);
-  drawSky(ctx, f, storm);
+  drawSky(ctx, storm);
   drawClouds(ctx, f, clouds, storm);
   drawTerrain(ctx, f);
   drawRings(ctx, f, rings);
-  if (mode !== 'title') drawPlane(ctx, f);
+  drawPlane(ctx, f); // the chase camera sits behind her in every mode,
+  // title included, so the aircraft is always in frame.
   if (storm) drawRain(ctx, 1, f.time);
   if (mode === 'title') {
     drawTitle(ctx, missions, selected);
@@ -506,7 +520,7 @@ export function render(ctx, s) {
     drawHUD(ctx, f, ms, ms.timeLeft);
   }
   if (mode === 'paused') {
-    overlay(ctx, 'PAUSED', ['The islands wait. The fuel does not.'], 'Press P to keep flying');
+    overlay(ctx, 'PAUSED', ['The islands wait.'], 'Press P to keep flying');
   } else if (mode === 'landed') {
     overlay(ctx, 'DOWN SAFE', [ms.message || 'Wheels on the strip.'], 'Press SPACE to take off again', '#37e0a0');
   } else if (mode === 'crashed') {

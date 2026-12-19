@@ -81,11 +81,8 @@ export function updateMission(ms, f) {
     ms.complete = true;
     ms.completeReason = 'Every ring threaded. Course complete.';
   }
-  // Storm rescue completes at the beacon ring + landing, or on landing alone.
-  if (m.id === 'storm' && ms.beaconReached && f.landed) {
-    ms.complete = true;
-    ms.completeReason = 'Down on Beacon Strip. The rescue crew is safe.';
-  }
+  // (Storm Rescue completes in the landing block above, which already
+  // requires the touchdown to be on Beacon Strip itself.)
 }
 
 // One line the HUD shows as the current objective.

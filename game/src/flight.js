@@ -44,7 +44,10 @@ export function stepFlight(f, input, dt) {
   if (input.brake) f.throttle = Math.max(0, f.throttle - 0.8 * dt);
 
   // Speed chases the throttle's target; drag bites harder the faster you go.
-  const target = PLANE.minKt + f.throttle * (PLANE.maxKt - PLANE.minKt);
+  // Out of fuel there is no target at all: she glides, slows, and the
+  // stall sink below takes her down — fuel empty must end in a landing,
+  // not in endless flight on the 38 kt floor.
+  const target = f.fuelEmpty ? 0 : PLANE.minKt + f.throttle * (PLANE.maxKt - PLANE.minKt);
   const accel = f.speed < target ? 14 : 9;
   f.speed += Math.sign(target - f.speed) * Math.min(Math.abs(target - f.speed), accel * dt);
   if (f.onGround) f.speed = Math.min(f.speed, target);

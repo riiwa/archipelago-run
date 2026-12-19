@@ -18,8 +18,6 @@ export const PLANE = {
   maxKt: 210, // top speed at full throttle, level flight
   minKt: 38, // slowest the engine will hold
   climbRate: 9, // m/s at full climb, full speed
-  sinkRate: 6, // m/s at full descent
-  bankRate: 1.9, // rad/s of bank change on full stick
   maxBank: 0.9, // rad of bank
   turnRate: 0.55, // rad/s of heading change at full bank, full speed
   fuelBurnIdle: 0.12, // fuel units per second at idle
@@ -31,14 +29,11 @@ export const PLANE = {
 
 export const WORLD = {
   seed: 20261219,
-  fieldCols: 8, // lateral field columns per terrain strip
-  fieldWidth: 90, // metres across per column
   runwayWidth: 26,
   runwayLength: 900,
   ringRadius: 15, // metres; fly through the middle to score
   ringScore: 50,
   landingScore: 200,
-  beaconScore: 300,
 };
 
 export const MISSIONS = [
